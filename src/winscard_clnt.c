@@ -486,17 +486,6 @@ end:
 	return rv;
 }
 
-#ifdef DESTRUCTOR
-DESTRUCTOR static void destructor(void)
-{
-	(void)pthread_mutex_lock(&contextMapList_lock);
-	list_destroy(&contextMapList);
-	(void)pthread_mutex_unlock(&contextMapList_lock);
-
-	(void)pthread_mutex_destroy(&contextMapList_lock);
-}
-#endif
-
 /*
  * Do this only once:
  * - Initialize context list.
