@@ -494,9 +494,6 @@ static void init_lib(void)
 {
 	int lrv;
 
-	/* NOTE: The list will be freed only if DESTRUCTOR is defined.
-	 * Applications which load and unload the library may leak
-	 * the list's internal structures. */
 	lrv = list_init(&contextMapList);
 	if (lrv < 0)
 	{
