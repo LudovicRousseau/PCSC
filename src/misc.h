@@ -57,25 +57,6 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #endif
 #define EXTERNAL PCSC_API
 
-#if defined __GNUC__
-
-/* GNU Compiler Collection (GCC) */
-#define CONSTRUCTOR __attribute__ ((constructor))
-#define DESTRUCTOR __attribute__ ((destructor))
-
-#else
-
-/* SUN C compiler does not use __attribute__ but #pragma init (function)
- * We can't use a # inside a #define so it is not possible to use
- * #define CONSTRUCTOR_DECLARATION(x) #pragma init (x)
- * The #pragma is used directly where needed */
-
-/* any other */
-#define CONSTRUCTOR
-#define DESTRUCTOR
-
-#endif
-
 #ifndef min
 #define min(a,b) (((a) < (b)) ? (a) : (b))
 #endif
