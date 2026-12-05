@@ -316,7 +316,7 @@ struct _psContextMap
 typedef struct _psContextMap SCONTEXTMAP;
 
 static list_t contextMapList;
-pthread_mutex_t contextMapList_lock;	/**< lock for the above list */
+pthread_mutex_t contextMapList_lock = PTHREAD_MUTEX_INITIALIZER;	/**< lock for the above list */
 
 static int SCONTEXTMAP_seeker(const void *el, const void *key)
 {
@@ -487,13 +487,23 @@ end:
 }
 
 #ifdef DESTRUCTOR
+/*
+ * Runs at exit() and at dlclose().
+ *
+ * At exit() other threads may still be inside an SCard*() call, e.g. an
+ * application quitting while an asynchronous PKCS#11 C_Initialize() is
+ * in flight.  list_destroy() leaves contextMapList empty with NULL
+ * sentinels, so such a call finds no context and fails cleanly instead
+ * of walking freed memory.
+ *
+ * Do not destroy contextMapList_lock: a racing thread may still take it
+ * after we return.  It is statically initialised and holds no resources.
+ */
 DESTRUCTOR static void destructor(void)
 {
 	(void)pthread_mutex_lock(&contextMapList_lock);
 	list_destroy(&contextMapList);
 	(void)pthread_mutex_unlock(&contextMapList_lock);
-
-	(void)pthread_mutex_destroy(&contextMapList_lock);
 }
 #endif
 
@@ -531,8 +541,6 @@ static void init_lib(void)
 		Log1(PCSC_LOG_INFO, "Disable shared blocking");
 		sharing_shall_block = false;
 	}
-
-	(void)pthread_mutex_init(&contextMapList_lock, NULL);
 
 	isExecuted = true;
 }
