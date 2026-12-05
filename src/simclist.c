@@ -317,6 +317,15 @@ void list_destroy(list_t *restrict l) {
     free(l->spareels);
     free(l->head_sentinel);
     free(l->tail_sentinel);
+
+    /* leave l in a state the other list_*() functions reject, so that a
+     * destroyed list behaves like an empty one instead of a dangling one */
+    l->spareels = NULL;
+    l->spareelsnum = 0;
+    l->head_sentinel = NULL;
+    l->tail_sentinel = NULL;
+    l->mid = NULL;
+    l->numels = 0;
 }
 
 int list_attributes_setdefaults(list_t *restrict l) {
@@ -526,7 +535,8 @@ int list_insert_at(list_t *restrict l, const void *data, unsigned int pos) {
     prec = list_findpos(l, pos-1);
     if (NULL == prec)
     {
-        free(lent->data);
+        if (l->attrs.copy_data)
+            free(lent->data);
         free(lent);
         return -1;
     }

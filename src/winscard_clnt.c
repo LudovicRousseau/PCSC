@@ -316,7 +316,7 @@ struct _psContextMap
 typedef struct _psContextMap SCONTEXTMAP;
 
 static list_t contextMapList;
-pthread_mutex_t contextMapList_lock;	/**< lock for the above list */
+pthread_mutex_t contextMapList_lock = PTHREAD_MUTEX_INITIALIZER;	/**< lock for the above list */
 
 static int SCONTEXTMAP_seeker(const void *el, const void *key)
 {
@@ -517,8 +517,6 @@ static void init_lib(void)
 		Log1(PCSC_LOG_INFO, "Disable shared blocking");
 		sharing_shall_block = false;
 	}
-
-	(void)pthread_mutex_init(&contextMapList_lock, NULL);
 
 	isExecuted = true;
 }
