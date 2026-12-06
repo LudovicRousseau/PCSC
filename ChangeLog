@@ -1,3 +1,7 @@
+2.5.5: Ludovic Rousseau
+6 December 2026
+- Fix use-after-free when an SCard call races the destructor
+
 2.5.4: Ludovic Rousseau
 18 November 2026
 - systemd: do not use PrivateUsers= and fix a regression introduced in 2.5.3
