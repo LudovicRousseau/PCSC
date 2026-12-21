@@ -349,10 +349,41 @@ static void init(void)
 		home = "/tmp";
 
 	snprintf(log_pipe, sizeof log_pipe, "%s/pcsc-spy", home);
-	Log_fd = open(log_pipe, O_WRONLY);
+	/* O_NOFOLLOW: do not follow symlinks
+	 * O_NONBLOCK: do not block on FIFO with no readers
+	 */
+	Log_fd = open(log_pipe, O_WRONLY | O_NOFOLLOW | O_NONBLOCK);
 	if (Log_fd < 0)
 	{
 		log_line("open %s failed: %s", log_pipe, strerror(errno));
+		return;
+	}
+
+	struct stat statbuf;
+	if (fstat(Log_fd, &statbuf))
+	{
+		log_line("fstat %s failed: %s", log_pipe, strerror(errno));
+		close(Log_fd);
+		Log_fd = -1;
+		return;
+	}
+
+	/* check the file belongs to the user running the process */
+	if (statbuf.st_uid != geteuid())
+	{
+		log_line("Wrong user for %s", log_pipe);
+		close(Log_fd);
+		Log_fd = -1;
+		return;
+	}
+
+	/* check the file is a FIFO */
+	if (! S_ISFIFO(statbuf.st_mode))
+	{
+		log_line("%s is not a FIFO", log_pipe);
+		close(Log_fd);
+		Log_fd = -1;
+		return;
 	}
 }
 
