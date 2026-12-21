@@ -1991,8 +1991,16 @@ LONG SCardGetStatusChange(SCARDCONTEXT hContext, DWORD dwTimeout,
 #endif
 
 					currReader->cbAtr = rContext->cardAtrLength;
-					memcpy(currReader->rgbAtr, rContext->cardAtr,
-						currReader->cbAtr);
+					if (currReader->cbAtr > sizeof(currReader->rgbAtr))
+					{
+						/* avoid a buffer overflow from a rogue pcscd */
+						Log0(PCSC_LOG_DEBUG);
+						rv = SCARD_W_SECURITY_VIOLATION;
+						dwBreakFlag = 1;
+					}
+					else
+						memcpy(currReader->rgbAtr, rContext->cardAtr,
+							currReader->cbAtr);
 				}
 				else
 					currReader->cbAtr = 0;
