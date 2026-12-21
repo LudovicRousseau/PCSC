@@ -346,7 +346,10 @@ static void init(void)
 	/* check if we can log */
 	home = SYS_GetEnv("HOME");
 	if (NULL == home)
-		home = "/tmp";
+	{
+		log_line("HOME is not set");
+		return;
+	}
 
 	snprintf(log_pipe, sizeof log_pipe, "%s/pcsc-spy", home);
 	/* O_NOFOLLOW: do not follow symlinks
