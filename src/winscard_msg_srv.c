@@ -64,6 +64,8 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "debuglog.h"
 #include "winscard_msg.h"
 
+extern int signal_handler_fd[2];
+
 /**
  * Socket to a file, used for clients-server communication.
  */
@@ -207,6 +209,7 @@ INTERNAL int32_t ProcessEventsServer(uint32_t *pdwClientID)
 {
 	fd_set read_fd;
 	int selret;
+	int max_fd;
 #ifdef DO_TIMEOUT
 	struct timeval tv;
 
@@ -220,8 +223,14 @@ INTERNAL int32_t ProcessEventsServer(uint32_t *pdwClientID)
 	 * Set up the bit masks for select
 	 */
 	FD_SET(commonSocket, &read_fd);
+	FD_SET(signal_handler_fd[0], &read_fd);
 
-	selret = select(commonSocket + 1, &read_fd, (fd_set *) NULL,
+	/* highest file descriptor */
+	max_fd = commonSocket;
+	if (max_fd < signal_handler_fd[0])
+		max_fd = signal_handler_fd[0];
+
+	selret = select(max_fd + 1, &read_fd, (fd_set *) NULL,
 		(fd_set *) NULL,
 #ifdef DO_TIMEOUT
 		&tv
@@ -258,7 +267,16 @@ INTERNAL int32_t ProcessEventsServer(uint32_t *pdwClientID)
 		}
 	}
 	else
-		return -1;
+	{
+		if (FD_ISSET(signal_handler_fd[0], &read_fd))
+		{
+			handle_signal();
+			return 1;
+		}
+		else
+			/* error */
+			return -1;
+	}
 
 	Log2(PCSC_LOG_DEBUG,
 		"ProcessCommonChannelRequest detects: %d", *pdwClientID);

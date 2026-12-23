@@ -80,4 +80,6 @@ enum
  * when inserted */
 /* #define DISABLE_AUTO_POWER_ON */
 
+void handle_signal(void);
+
 #endif

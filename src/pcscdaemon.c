@@ -77,7 +77,7 @@ static int ExitValue = EXIT_FAILURE;
 int HPForceReaderPolling = 0;
 bool disable_polkit = false;
 static int pipefd[] = {-1, -1};
-static int signal_handler_fd[] = {-1, -1};
+int signal_handler_fd[] = {-1, -1};
 bool Add_Serial_In_Name = true;
 bool Add_Interface_In_Name = true;
 
@@ -134,6 +134,10 @@ static void SVCServiceRunLoop(void)
 				Log1(PCSC_LOG_ERROR, "Problem during the context thread creation");
 			break;
 
+		case 1:
+			/* signal handled */
+			break;
+
 		case 2:
 			/*
 			 * timeout in ProcessEventsServer(): do nothing
@@ -150,10 +154,7 @@ static void SVCServiceRunLoop(void)
 			/* Nothing to do in case of a syscall interrupted
 			 * It happens when SIGUSR1 (reload) or SIGINT (Ctrl-C) is received
 			 * We just try again */
-
-			/* we wait a bit so that the signal handler thread can do
-			 * its job and set MustExit if needed */
-			SYS_USleep(1000);
+			Log1(PCSC_LOG_DEBUG, "syscall interrupted");
 			break;
 
 		default:
@@ -165,90 +166,81 @@ static void SVCServiceRunLoop(void)
 }
 
 /**
- * thread dedicated to handle signals
- *
  * a signal handler can not call any function. See signal(7) for a list
  * of function that are safe to call from a signal handler.
  * The functions syslog(), gettimeofday() and remove() are NOT safe.
  */
-static void *signal_thread(void *arg)
+void handle_signal(void)
 {
-	(void)arg;
+	ssize_t r;
+	int sig;
 
-	while (true)
+	r = read(signal_handler_fd[0], &sig, sizeof sig);
+	if (r < 0)
 	{
-		ssize_t r;
-		int sig;
-
-		r = read(signal_handler_fd[0], &sig, sizeof sig);
-		if (r < 0)
-		{
-			Log2(PCSC_LOG_ERROR, "read failed: %s", strerror(errno));
-			return NULL;
-		}
-
-		Log2(PCSC_LOG_INFO, "Received signal: %d", sig);
-
-		/* signal for hotplug */
-		if (SIGUSR1 == sig)
-		{
-#ifdef USE_USB
-			if (! MustExit)
-				HPReCheckSerialReaders();
-#endif
-			/* Re-enable the signal handler.
-			 * This is needed on Solaris and HPUX. */
-			(void)signal(SIGUSR1, signal_trap);
-
-			continue;
-		}
-
-		/* do not wait if asked to terminate
-		 * avoids waiting after the reader(s) in shutdown for example */
-		if (SIGTERM == sig)
-		{
-			Log1(PCSC_LOG_INFO, "Direct exit");
-			ExitValue = EXIT_SUCCESS;
-			at_exit();
-		}
-
-		if (SIGALRM == sig)
-		{
-			/* normal exit without error */
-			ExitValue = EXIT_SUCCESS;
-		}
-
-		/* the signal handler is called several times for the same Ctrl-C */
-		if (MustExit == false)
-		{
-			Log1(PCSC_LOG_INFO, "Preparing for exit");
-			MustExit = true;
-
-			/* if still in the init/loading phase the MustExit will not be
-			 * seen by the main event loop
-			 */
-			if (Init)
-			{
-				Log1(PCSC_LOG_INFO, "Suicide during init");
-				at_exit();
-			}
-		}
-		else
-		{
-			/* if pcscd do not want to die */
-			static int lives = 2;
-
-			lives--;
-			/* no live left. Something is blocking the normal death. */
-			if (0 == lives)
-			{
-				Log1(PCSC_LOG_INFO, "Forced exit");
-				at_exit();
-			}
-		}
+		Log2(PCSC_LOG_ERROR, "read failed: %s", strerror(errno));
+		return;
 	}
 
-	return NULL;
+	Log2(PCSC_LOG_INFO, "Received signal: %d", sig);
+
+	/* signal for hotplug */
+	if (SIGUSR1 == sig)
+	{
+#ifdef USE_USB
+		if (! MustExit)
+			HPReCheckSerialReaders();
+#endif
+		/* Re-enable the signal handler.
+		 * This is needed on Solaris and HPUX. */
+		(void)signal(SIGUSR1, signal_trap);
+
+		return;
+	}
+
+	/* do not wait if asked to terminate
+	 * avoids waiting after the reader(s) in shutdown for example */
+	if (SIGTERM == sig)
+	{
+		Log1(PCSC_LOG_INFO, "Direct exit");
+		ExitValue = EXIT_SUCCESS;
+		at_exit();
+	}
+
+	if (SIGALRM == sig)
+	{
+		/* normal exit without error */
+		ExitValue = EXIT_SUCCESS;
+	}
+
+	/* the signal handler is called several times for the same Ctrl-C */
+	if (MustExit == false)
+	{
+		Log1(PCSC_LOG_INFO, "Preparing for exit");
+		MustExit = true;
+
+		/* if still in the init/loading phase the MustExit will not be
+		 * seen by the main event loop
+		 */
+		if (Init)
+		{
+			Log1(PCSC_LOG_INFO, "Exit during init");
+			at_exit();
+		}
+	}
+	else
+	{
+		/* if pcscd do not want to die */
+		static int retries = 2;
+
+		retries--;
+		/* no live left. Something is blocking the normal death. */
+		if (0 == retries)
+		{
+			Log1(PCSC_LOG_INFO, "Forced exit");
+			at_exit();
+		}
+	}
 }
 
 
@@ -606,14 +598,6 @@ int main(int argc, char **argv)
 	if (pipe(signal_handler_fd) == -1)
 	{
 		Log2(PCSC_LOG_CRITICAL, "pipe() failed: %s", strerror(errno));
-		return EXIT_FAILURE;
-	}
-
-	pthread_t signal_handler_thread;
-	rv = pthread_create(&signal_handler_thread, NULL, signal_thread, NULL);
-	if (rv)
-	{
-		Log2(PCSC_LOG_CRITICAL, "pthread_create failed: %s", strerror(rv));
 		return EXIT_FAILURE;
 	}
 
