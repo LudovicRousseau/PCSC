@@ -62,7 +62,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 	LONG _RefReader(READER_CONTEXT * sReader);
 	LONG _UnrefReader(READER_CONTEXT * sReader);
 
-#define REF_READER(reader) { LONG rv; Log2(PCSC_LOG_DEBUG, "RefReader() count was: %d", reader->reference); rv = _RefReader(reader); if (rv != SCARD_S_SUCCESS) return rv; }
+#define REF_READER(reader) { LONG _rv; Log2(PCSC_LOG_DEBUG, "RefReader() count was: %d", reader->reference); _rv = _RefReader(reader); if (_rv != SCARD_S_SUCCESS) return _rv; }
 #define UNREF_READER(reader) {Log2(PCSC_LOG_DEBUG, "UnrefReader() count was: %d", reader->reference); _UnrefReader(reader);}
 
 	LONG RFAllocateReaderSpace(unsigned int);
