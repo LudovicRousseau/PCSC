@@ -414,7 +414,7 @@ int main(int argc, char **argv)
 			case 'x':
 				AutoExit = true;
 				Log2(PCSC_LOG_INFO, "Auto exit after %d seconds of inactivity",
-					TIME_BEFORE_SUICIDE);
+					TIME_BEFORE_AUTO_EXIT);
 				break;
 
 			case 'S':
@@ -780,8 +780,8 @@ int main(int argc, char **argv)
 	if (AutoExit)
 	{
 		Log2(PCSC_LOG_DEBUG, "Starting exit alarm in %d seconds",
-			TIME_BEFORE_SUICIDE);
-		alarm(TIME_BEFORE_SUICIDE);
+			TIME_BEFORE_AUTO_EXIT);
+		alarm(TIME_BEFORE_AUTO_EXIT);
 	}
 
 	SVCServiceRunLoop();
@@ -876,7 +876,7 @@ static void print_usage(char const * const progname)
 	printf("  -t, --max-thread	maximum number of threads (default %d)\n", PCSC_MAX_CONTEXT_THREADS);
 	printf("  -s, --max-card-handle-per-thread	maximum number of card handle per thread (default: %d)\n", PCSC_MAX_CONTEXT_CARD_HANDLES);
 	printf("  -r, --max-card-handle-per-reader	maximum number of card handle per reader (default: %d)\n", PCSC_MAX_READER_HANDLES);
-	printf("  -x, --auto-exit	pcscd will quit after %d seconds of inactivity\n", TIME_BEFORE_SUICIDE);
+	printf("  -x, --auto-exit	pcscd will quit after %d seconds of inactivity\n", TIME_BEFORE_AUTO_EXIT);
 	printf("  -S, --reader-name-no-serial    do not include the USB serial number in the name\n");
 	printf("  -I, --reader-name-no-interface do not include the USB interface name in the name\n");
 	printf("  --disable-polkit	disable polkit support\n");
@@ -897,7 +897,7 @@ static void print_usage(char const * const progname)
 	printf("  -t    maximum number of threads\n");
 	printf("  -s    maximum number of card handle per thread\n");
 	printf("  -r    maximum number of card handle per reader\n");
-	printf("  -x	pcscd will quit after %d seconds of inactivity\n", TIME_BEFORE_SUICIDE);
+	printf("  -x	pcscd will quit after %d seconds of inactivity\n", TIME_BEFORE_AUTO_EXIT);
 #endif
 }
 

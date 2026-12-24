@@ -1200,8 +1200,8 @@ static void MSGCleanupClient(SCONTEXT * threadContext)
 	if (AutoExit && (listSize < 1))
 	{
 		Log2(PCSC_LOG_DEBUG, "Starting exit alarm in %d seconds",
-			TIME_BEFORE_SUICIDE);
-		alarm(TIME_BEFORE_SUICIDE);
+			TIME_BEFORE_AUTO_EXIT);
+		alarm(TIME_BEFORE_AUTO_EXIT);
 	}
 
 	return;
