@@ -209,6 +209,14 @@ void handle_signal(void)
 
 	if (SIGALRM == sig)
 	{
+		/* The alarm may expire while a new client is being accepted.
+		 * It is started again when the last client disconnects. */
+		if (ContextsCount() > 0)
+		{
+			Log1(PCSC_LOG_INFO, "Client connected, ignore the exit alarm");
+			return;
+		}
+
 		/* normal exit without error */
 		ExitValue = EXIT_SUCCESS;
 	}
