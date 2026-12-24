@@ -1206,3 +1206,14 @@ static void MSGCleanupClient(SCONTEXT * threadContext)
 
 	return;
 }
+
+int ContextsCount(void)
+{
+	int listSize;
+
+	(void)pthread_mutex_lock(&contextsList_lock);
+	listSize = list_size(&contextsList);
+	(void)pthread_mutex_unlock(&contextsList_lock);
+
+	return listSize;
+}

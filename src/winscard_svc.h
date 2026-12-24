@@ -50,5 +50,6 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 	LONG CreateContextThread(uint32_t *);
 	LONG MSGSignalClient(uint32_t filedes, LONG rv);
 	LONG MSGSendReaderStates(uint32_t filedes, bool old_api);
+	int ContextsCount(void);
 
 #endif
