@@ -100,6 +100,7 @@ static void * ContextThread(LPVOID pdwIndex);
 
 extern int pcsclite_max_reader_context;
 extern READER_CONTEXT ** sReadersContexts;
+extern pthread_mutex_t sReadersContextsMutex;
 extern int16_t ReaderEvents;
 
 static int contextsListhContext_seeker(const void *el, const void *key)
@@ -927,6 +928,7 @@ LONG MSGSendReaderStates(uint32_t filedes, bool old_api)
 
 	Log2(PCSC_LOG_DEBUG, "Send reader states: %d", filedes);
 
+	pthread_mutex_lock(&sReadersContextsMutex);
 	int length = pcsclite_max_reader_context;
 	if (old_api)
 	{
@@ -940,6 +942,7 @@ LONG MSGSendReaderStates(uint32_t filedes, bool old_api)
 		ret = MessageSend(&sReadersContexts[i]->readerState,
 			sizeof(READER_STATE), filedes);
 	}
+	pthread_mutex_unlock(&sReadersContextsMutex);
 
 	if (old_api)
 	{

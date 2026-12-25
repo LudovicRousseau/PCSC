@@ -69,6 +69,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 int pcsclite_max_reader_context = -1;
 READER_CONTEXT ** sReadersContexts;
+pthread_mutex_t sReadersContextsMutex = PTHREAD_MUTEX_INITIALIZER;
 static int maxReaderHandles = PCSC_MAX_READER_HANDLES;
 #ifdef USE_SERIAL
 static char *ConfigFile = NULL;
@@ -128,6 +129,7 @@ LONG RFAllocateReaderSpace(unsigned int customMaxReaderHandles)
 	if (customMaxReaderHandles != 0)
 		maxReaderHandles = customMaxReaderHandles;
 
+	pthread_mutex_lock(&sReadersContextsMutex);
 	pcsclite_max_reader_context = INITIAL_MAX_READERS_CONTEXTS;
 	sReadersContexts = calloc(pcsclite_max_reader_context, sizeof(sReadersContexts[0]));
 	if (NULL == sReadersContexts)
@@ -146,6 +148,7 @@ LONG RFAllocateReaderSpace(unsigned int customMaxReaderHandles)
 		sReadersContexts[i]->readerState.cardAtrLength = READER_NOT_INITIALIZED;
 		sReadersContexts[i]->readerState.cardProtocol = SCARD_PROTOCOL_UNDEFINED;
 	}
+	pthread_mutex_unlock(&sReadersContextsMutex);
 
 	/* Create public event structures */
 	return EHInitializeEventStructures();
@@ -156,6 +159,9 @@ static LONG RFReAllocateReaderSpace(void)
 	int new_size = pcsclite_max_reader_context + INITIAL_MAX_READERS_CONTEXTS;
 
 	Log3(PCSC_LOG_INFO, "from %d to %d", pcsclite_max_reader_context, new_size);
+
+	/* no need to lock sReadersContextsMutex
+	 * it is already done in RFAddReader() */
 
 	sReadersContexts = realloc(sReadersContexts, new_size * sizeof(sReadersContexts[0]));
 
@@ -248,6 +254,8 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		readerName[MAX_READERNAME - sizeof(" 00 00")] = '\0';
 	}
 
+	pthread_mutex_lock(&sReadersContextsMutex);
+
 	/* Same name, same port, same device - duplicate reader cannot be used */
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 	{
@@ -268,7 +276,8 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 				&& (strcmp(device, sReadersContexts[i]->device) == 0))
 			{
 				Log1(PCSC_LOG_ERROR, "Duplicate reader found.");
-				return SCARD_E_DUPLICATE_READER;
+				rv = SCARD_E_DUPLICATE_READER;
+				goto end;
 			}
 		}
 	}
@@ -294,7 +303,10 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 	parentNode = RFSetReaderName(sReadersContexts[dwContext], readerName,
 		library, port);
 	if (parentNode < -1)
-		return SCARD_E_NO_MEMORY;
+	{
+		rv = SCARD_E_NO_MEMORY;
+		goto end;
+	}
 
 	sReadersContexts[dwContext]->library = strdup(library);
 	sReadersContexts[dwContext]->device = strdup(device);
@@ -314,7 +326,8 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 	if (lrv < 0)
 	{
 		Log2(PCSC_LOG_CRITICAL, "list_init failed with return value: %d", lrv);
-		return SCARD_E_NO_MEMORY;
+		rv = SCARD_E_NO_MEMORY;
+		goto end;
 	}
 
 	lrv = list_attributes_seeker(&sReadersContexts[dwContext]->handlesList,
@@ -323,7 +336,8 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 	{
 		Log2(PCSC_LOG_CRITICAL,
 			"list_attributes_seeker failed with return value: %d", lrv);
-		return SCARD_E_NO_MEMORY;
+		rv = SCARD_E_NO_MEMORY;
+		goto end;
 	}
 
 	(void)pthread_mutex_init(&sReadersContexts[dwContext]->handlesList_lock,
@@ -398,7 +412,7 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		/* Cannot connect to reader. Exit gracefully */
 		Log2(log_level, "%s init failed.", readerName);
 		(void)RFRemoveReader(readerName, port, REMOVE_READER_NO_FLAG);
-		return rv;
+		goto end;
 	}
 
 	/* asynchronous card movement?  */
@@ -424,7 +438,7 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		{
 			Log2(PCSC_LOG_ERROR, "%s init failed.", readerName);
 			(void)RFRemoveReader(readerName, port, REMOVE_READER_NO_FLAG);
-			return rv;
+			goto end;
 		}
 	}
 
@@ -441,13 +455,19 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 
 	int nbSlots = ucGetData[0];
 	if (rv != IFD_SUCCESS || dwGetSize != 1 || nbSlots == 0)
+	{
 		/* Reader does not have this defined.  Must be a single slot
 		 * reader so we can just return SCARD_S_SUCCESS. */
-		return SCARD_S_SUCCESS;
+		rv = SCARD_S_SUCCESS;
+		goto end;
+	}
 
 	if (1 == nbSlots)
+	{
 		/* Reader has only one slot */
-		return SCARD_S_SUCCESS;
+		rv = SCARD_S_SUCCESS;
+		goto end;
+	}
 
 	/*
 	 * Check the number of slots and create a different
@@ -521,7 +541,8 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		if (lrv < 0)
 		{
 			Log2(PCSC_LOG_CRITICAL, "list_init failed with return value: %d", lrv);
-			return SCARD_E_NO_MEMORY;
+			rv = SCARD_E_NO_MEMORY;
+			goto end;
 		}
 
 		lrv = list_attributes_seeker(&sReadersContexts[dwContextB]->handlesList,
@@ -530,7 +551,8 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		{
 			Log2(PCSC_LOG_CRITICAL,
 					"list_attributes_seeker failed with return value: %d", lrv);
-			return SCARD_E_NO_MEMORY;
+			rv = SCARD_E_NO_MEMORY;
+			goto end;
 		}
 
 		(void)pthread_mutex_init(&sReadersContexts[dwContextB]->handlesList_lock, NULL);
@@ -570,7 +592,7 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		{
 			/* Cannot connect to slot. Exit gracefully */
 			(void)RFRemoveReader(readerName, port, REMOVE_READER_NO_FLAG);
-			return rv;
+			goto end;
 		}
 
 		/* asynchronous card movement? */
@@ -593,11 +615,16 @@ LONG RFAddReader(const char *readerNameLong, int port, const char *library,
 		{
 			Log2(PCSC_LOG_ERROR, "%s init failed.", readerName);
 			(void)RFRemoveReader(readerName, port, REMOVE_READER_NO_FLAG);
-			return rv;
+			goto end;
 		}
 	}
 
-	return SCARD_S_SUCCESS;
+	rv = SCARD_S_SUCCESS;
+
+end:
+	pthread_mutex_unlock(&sReadersContextsMutex);
+
+	return rv;
 }
 
 LONG RFRemoveReader(const char *readerName, int port, int flags)
@@ -617,6 +644,10 @@ LONG RFRemoveReader(const char *readerName, int port, int flags)
 	if (extend)
 		extend_size = strlen(extend);
 #endif
+
+	/* no need to lock sReadersContextsMutex
+	 * it is already done in RFAddReader(), RFCleanupReaders() and
+	 * RFReCheckReaderConf() */
 
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 	{
@@ -750,6 +781,9 @@ LONG RFSetReaderName(READER_CONTEXT * rContext, const char *readerName,
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 		usedDigits[i] = false;
 
+	/* no need to lock sReadersContextsMutex
+	 * it is already done in RFAddReader() */
+
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 	{
 		if (sReadersContexts[i]->vHandle != 0)
@@ -853,10 +887,12 @@ LONG RFSetReaderName(READER_CONTEXT * rContext, const char *readerName,
 LONG RFReaderInfo(const char *readerName, READER_CONTEXT ** sReader)
 {
 	int i;
+	LONG rv = SCARD_E_UNKNOWN_READER;
 
 	if (readerName == NULL)
 		return SCARD_E_UNKNOWN_READER;
 
+	pthread_mutex_lock(&sReadersContextsMutex);
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 	{
 		if (sReadersContexts[i]->vHandle != 0)
@@ -868,18 +904,24 @@ LONG RFReaderInfo(const char *readerName, READER_CONTEXT ** sReader)
 				REF_READER(sReadersContexts[i])
 
 				*sReader = sReadersContexts[i];
-				return SCARD_S_SUCCESS;
+				rv = SCARD_S_SUCCESS;
+				goto end;
 			}
 		}
 	}
 
-	return SCARD_E_UNKNOWN_READER;
+end:
+	pthread_mutex_unlock(&sReadersContextsMutex);
+
+	return rv;
 }
 
 LONG RFReaderInfoById(SCARDHANDLE hCard, READER_CONTEXT * * sReader)
 {
 	int i;
+	LONG rv = SCARD_E_INVALID_VALUE;
 
+	pthread_mutex_lock(&sReadersContextsMutex);
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 	{
 		if (sReadersContexts[i]->vHandle != 0)
@@ -895,12 +937,15 @@ LONG RFReaderInfoById(SCARDHANDLE hCard, READER_CONTEXT * * sReader)
 				REF_READER(sReadersContexts[i])
 
 				*sReader = sReadersContexts[i];
-				return SCARD_S_SUCCESS;
+				rv = SCARD_S_SUCCESS;
+				goto end;
 			}
 		}
 	}
+end:
+	pthread_mutex_unlock(&sReadersContextsMutex);
 
-	return SCARD_E_INVALID_VALUE;
+	return rv;
 }
 
 LONG RFLoadReader(READER_CONTEXT * rContext)
@@ -1410,6 +1455,7 @@ void RFCleanupReaders(void)
 	int i;
 
 	Log1(PCSC_LOG_INFO, "entering cleaning function");
+	pthread_mutex_lock(&sReadersContextsMutex);
 	for (i = 0; i < pcsclite_max_reader_context; i++)
 	{
 		if (sReadersContexts[i]->vHandle != 0)
@@ -1436,6 +1482,7 @@ void RFCleanupReaders(void)
 		free(sReadersContexts[i]);
 		sReadersContexts[i] = NULL;
 	}
+	pthread_mutex_unlock(&sReadersContextsMutex);
 
 #ifdef USE_SERIAL
 	if (ConfigFile)
@@ -1458,6 +1505,7 @@ void RFWaitForReaderInit(void)
 	do
 	{
 		need_to_wait = false;
+		pthread_mutex_lock(&sReadersContextsMutex);
 		for (int i = 0; i < pcsclite_max_reader_context; i++)
 		{
 			/* reader is present */
@@ -1473,6 +1521,7 @@ void RFWaitForReaderInit(void)
 				}
 			}
 		}
+		pthread_mutex_unlock(&sReadersContextsMutex);
 
 		if (need_to_wait)
 			SYS_USleep(10*1000); /* 10 ms */
@@ -1563,6 +1612,8 @@ void RFReCheckReaderConf(void)
 		Log2(PCSC_LOG_DEBUG, "refresh reader: %s",
 			reader_list[i].pcFriendlyname);
 
+		pthread_mutex_lock(&sReadersContextsMutex);
+
 		/* is the reader already present? */
 		for (r = 0; r < pcsclite_max_reader_context; r++)
 		{
@@ -1598,6 +1649,8 @@ void RFReCheckReaderConf(void)
 				}
 			}
 		}
+
+		pthread_mutex_unlock(&sReadersContextsMutex);
 
 		/* the reader was not present */
 		if (!present)
