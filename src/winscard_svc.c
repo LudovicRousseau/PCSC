@@ -219,6 +219,10 @@ LONG CreateContextThread(uint32_t *pdwClientID)
 
 	newContext->dwClientID = *pdwClientID;
 
+	/* use a random initital value before SCardEstablishContext() is
+	 * called */
+	newContext->hContext = SYS_RandomInt();
+
 	/* Initialise the list of card contexts */
 	lrv = list_init(&newContext->cardsList);
 	if (lrv < 0)
