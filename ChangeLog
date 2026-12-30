@@ -1,3 +1,8 @@
+2.5.6: Ludovic Rousseau
+30 December 2026
+- Do not auto exit when a client is just connected
+- fix minor issues found by AI tool
+
 2.5.5: Ludovic Rousseau
 6 December 2026
 - Fix use-after-free when an SCard call races the destructor

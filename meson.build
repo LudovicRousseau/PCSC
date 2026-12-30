@@ -11,7 +11,7 @@
 
 project('pcsc-lite', 'c',
   meson_version : '>=0.58.0',
-  version : '2.5.5')
+  version : '2.5.6')
 
 # for config.h
 conf_data = configuration_data({
